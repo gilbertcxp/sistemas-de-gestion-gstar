@@ -9,6 +9,7 @@
 <script>if (window.Auth) Auth.requireAuth();</script>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="assets/css/gestion.css">
 <style>
 :root{
   --navy:#1B2B4B;--navy-2:#2D3F5E;--blue:#2563eb;--green:#16a34a;--red:#dc2626;
@@ -363,6 +364,12 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
     <p>Gstar Services S.A.</p>
   </div>
   <div class="topbar-right">
+    <button class="btn gx-topbtn no-print" id="btnNuevaGestion" onclick="Gestion.nueva()" title="Registrar una comunicación con un cliente">
+      <i class="bi bi-plus-lg"></i> Nueva gestión
+    </button>
+    <button class="btn btn-ghost gx-bell no-print" id="gxBell" onclick="Gestion.irA('alertas')" title="Alertas de gestión de clientes" aria-label="Alertas de gestión de clientes">
+      <i class="bi bi-bell"></i><span class="gx-badge" id="gxBadge" hidden>0</span>
+    </button>
     <button class="btn btn-ghost" id="btnCargar" onclick="CXC.navigate('upload')">
       <i class="bi bi-folder2-open"></i> Cargar Archivo
     </button>
@@ -417,6 +424,25 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
       <div class="nav-group-hdr" onclick="CXC.navigate('dashboard')">
         <i class="bi bi-speedometer2 ng-ico"></i>
         <span class="ng-lbl">Dashboard</span>
+      </div>
+    </div>
+
+    <div class="nav-divider"></div>
+
+    <!-- Módulo 4: Gestión y Seguimiento de Clientes -->
+    <div class="nav-group" id="ng4">
+      <div class="nav-group-hdr" onclick="CXC.toggleGroup('ng4')">
+        <i class="bi bi-people ng-ico"></i>
+        <span class="ng-lbl">Gestión de Clientes</span>
+        <i class="bi bi-chevron-down chev"></i>
+      </div>
+      <div class="nav-sub">
+        <div class="nav-sub-item" id="navGx_dashboard" onclick="Gestion.ir('dashboard')">Dashboard</div>
+        <div class="nav-sub-item" id="navGx_historial" onclick="Gestion.ir('historial')">Historial de gestiones</div>
+        <div class="nav-sub-item" id="navGx_expediente" onclick="Gestion.ir('expediente')">Expediente del cliente</div>
+        <div class="nav-sub-item" id="navGx_alertas" onclick="Gestion.ir('alertas')">Alertas</div>
+        <div class="nav-sub-item" id="navGx_productividad" onclick="Gestion.ir('productividad')" style="display:none">Productividad</div>
+        <div class="nav-sub-item" id="navGx_config" onclick="Gestion.ir('config')" style="display:none">Configuración</div>
       </div>
     </div>
   </aside>
@@ -504,6 +530,7 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
                   <th>7 DÍAS</th><th>1 MES</th><th>2 MESES</th><th>3 MESES</th>
                   <th>4 MESES</th><th>+120 DÍAS</th>
                   <th style="background:#17306d">TOTAL</th>
+                  <th rowspan="2" class="no-print" style="background:#17306d;vertical-align:middle;text-align:center" title="Historial de gestiones de cobro">GESTIÓN</th>
                 </tr>
                 <tr>
                   <th>0 – 7</th><th>8 – 30</th><th>31 – 60</th><th>61 – 90</th>
@@ -512,7 +539,7 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
                 </tr>
               </thead>
               <tbody id="agingBody">
-                <tr><td colspan="8"><div class="st-empty">
+                <tr><td colspan="9"><div class="st-empty">
                   <i class="bi bi-inbox ico"></i>
                   <span class="msg">Carga un archivo para generar el reporte</span>
                 </div></td></tr>
@@ -523,6 +550,7 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
                   <td id="ft0">—</td><td id="ft1">—</td><td id="ft2">—</td>
                   <td id="ft3">—</td><td id="ft4">—</td><td id="ft5">—</td>
                   <td class="tot-ft" id="ftTotal">—</td>
+                  <td class="no-print"></td>
                 </tr>
               </tfoot>
             </table>
@@ -553,6 +581,9 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
             </button>
             <button class="btn btn-outline no-print" id="ecBtnPDF" onclick="CXC.ecExportPDF()" disabled>
               <i class="bi bi-file-earmark-pdf"></i> PDF
+            </button>
+            <button class="btn btn-outline no-print" id="ecBtnGest" onclick="CXC.ecGestiones()" disabled title="Ver el historial de gestiones de cobro de este cliente">
+              <i class="bi bi-chat-left-text"></i> Historial de gestiones
             </button>
           </div>
         </div>
@@ -726,6 +757,11 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
       </div>
     </div>
 
+    <!-- PAGE: Gestión y Seguimiento de Clientes -->
+    <div class="pg" id="pgGestion">
+      <div class="gx-wrap" id="gxRoot"></div>
+    </div>
+
   </div><!-- end content-area -->
 </div><!-- end app-body -->
 
@@ -744,6 +780,7 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
 </div>
 
 <div class="toast" id="toast"><i class="bi bi-check-circle-fill"></i><span id="toastMsg">OK</span></div>
+<div id="gxModalRoot"></div>
 
 <script src="assets/vendor/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -751,6 +788,15 @@ table.dash-clients tbody tr:hover{background:#f1f5f9;cursor:pointer}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../supabase-client.js"></script>
+<!-- Gestión y Seguimiento de Clientes (ver CXC/GESTION-LEEME.md) -->
+<script src="assets/js/gestion/core.js"></script>
+<script src="assets/js/gestion/config.js"></script>
+<script src="assets/js/gestion/repo.js"></script>
+<script src="assets/js/gestion/ui-base.js"></script>
+<script src="assets/js/gestion/ui-vistas.js"></script>
+<script src="assets/js/gestion/ui-form.js"></script>
+<script src="assets/js/gestion/ui-detalle.js"></script>
+<script src="assets/js/gestion/reportes.js"></script>
 
 <script>
 const CXC = (() => {
@@ -799,8 +845,20 @@ const CXC = (() => {
   let _rawByClient = {};
   let _filtered = [];
   let _fileName = '';
+  let _publishedAt = null;   // fecha de publicación de la cartera (null = archivo local aún sin publicar)
   let _ecClientName = '';
   let _currentPage = 'upload';
+
+  /* ---- Cartera compartida con "Gestión de Clientes" (solo lectura) ---- */
+  function getCartera() {
+    return { allRows: _allRows, rawByClient: _rawByClient, fileName: _fileName, publicadoEn: _publishedAt };
+  }
+  function _notifyCartera() {
+    try { window.dispatchEvent(new CustomEvent('cxc:cartera')); } catch(e) {}
+  }
+  function ecGestiones() {
+    if (_ecClientName && window.Gestion) Gestion.abrirExpediente(_ecClientName);
+  }
 
   /* ---- Navigation ---- */
   function navigate(page) {
@@ -811,11 +869,11 @@ const CXC = (() => {
     _currentPage = page;
 
     // Show/hide pages
-    ['pgUpload','pgReport','pgEC','pgDashboard'].forEach(id => {
+    ['pgUpload','pgReport','pgEC','pgDashboard','pgGestion'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.remove('active');
     });
-    const pageMap = { upload:'pgUpload', report:'pgReport', ec:'pgEC', dashboard:'pgDashboard' };
+    const pageMap = { upload:'pgUpload', report:'pgReport', ec:'pgEC', dashboard:'pgDashboard', gestion:'pgGestion' };
     const target = document.getElementById(pageMap[page]);
     if (target) target.classList.add('active');
 
@@ -826,7 +884,8 @@ const CXC = (() => {
     });
     const navEcHdr = document.getElementById('navEC');
     if (navEcHdr) navEcHdr.classList.remove('active-group');
-    ['ng1','ng2','ng3'].forEach(id => document.getElementById(id)?.classList.remove('active-mod'));
+    ['ng1','ng2','ng3','ng4'].forEach(id => document.getElementById(id)?.classList.remove('active-mod'));
+    document.querySelectorAll('[id^="navGx_"]').forEach(e => e.classList.remove('active'));
 
     if (page === 'upload') {
       document.getElementById('navUpload')?.classList.add('active');
@@ -840,6 +899,10 @@ const CXC = (() => {
     } else if (page === 'dashboard') {
       document.getElementById('ng3')?.classList.add('active-mod');
       if (_allRows.length) dashInit();
+    } else if (page === 'gestion') {
+      const ng = document.getElementById('ng4');
+      if (ng) { ng.classList.add('active-mod'); ng.classList.add('open'); }
+      if (window.Gestion) Gestion.alMostrar();
     }
 
     // Topbar buttons
@@ -974,6 +1037,7 @@ const CXC = (() => {
       .map(([name, buckets]) => ({ name, buckets, total: buckets.reduce((s,v)=>s+v,0) }))
       .sort((a,b) => a.name.localeCompare(b.name,'es'));
     _filtered = [..._allRows];
+    _publishedAt = null;
 
     document.getElementById('btnExport').disabled = false;
     document.getElementById('btnPrint').disabled  = false;
@@ -982,6 +1046,7 @@ const CXC = (() => {
     _populateEcCliente();
     _render();
     document.getElementById('footFile').textContent = _fileName;
+    _notifyCartera();
 
     const n = _allRows.length;
     toast(`Reporte generado — ${n} cliente${n!==1?'s':''} · ${totalInvoices} facturas`);
@@ -1001,7 +1066,7 @@ const CXC = (() => {
     const footer = document.getElementById('tblFooter');
 
     if (_filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8"><div class="st-empty">
+      tbody.innerHTML = `<tr><td colspan="9"><div class="st-empty">
         <i class="bi bi-search ico"></i>
         <span class="msg">Sin resultados para los filtros aplicados</span>
       </div></td></tr>`;
@@ -1020,8 +1085,10 @@ const CXC = (() => {
       }).join('');
       grandTotal += row.total;
       const tCls = 'tot' + (row.total<0?' neg':'');
-      return `<tr><td title="${_esc(row.name)}">${_esc(row.name)}</td>${cells}<td class="${tCls}">${fmtM(row.total)}</td></tr>`;
+      const gx = `<td class="no-print" style="text-align:center"><button class="gx-ic" data-n="${_esc(row.name)}" title="Historial de gestiones de este cliente" onclick="Gestion.abrirExpediente(this.dataset.n)"><i class="bi bi-chat-left-text"></i><span class="gx-cnt" data-gx-count="${_esc(window.GestionCore ? GestionCore.clave(row.name) : '')}"></span></button></td>`;
+      return `<tr><td title="${_esc(row.name)}">${_esc(row.name)}</td>${cells}<td class="${tCls}">${fmtM(row.total)}</td>${gx}</tr>`;
     }).join('');
+    if (window.Gestion && Gestion.pintarContadores) Gestion.pintarContadores();
 
     totals.forEach((v,i) => { const el=document.getElementById('ft'+i); if(el) el.textContent=fmtM(v); });
     document.getElementById('ftTotal').textContent = fmtM(grandTotal);
@@ -1105,9 +1172,11 @@ const CXC = (() => {
     const bp = document.getElementById('ecBtnPrint');
     const be = document.getElementById('ecBtnExcel');
     const bd = document.getElementById('ecBtnPDF');
+    const bg = document.getElementById('ecBtnGest');
     if (bp) bp.disabled = true;
     if (be) be.disabled = true;
     if (bd) bd.disabled = true;
+    if (bg) bg.disabled = true;
     document.getElementById('ecDocument').innerHTML =
       `<div class="ec-placeholder"><i class="bi bi-person-lines-fill ico"></i><span class="msg">Selecciona un cliente para ver su estado de cuenta</span></div>`;
   }
@@ -1120,6 +1189,8 @@ const CXC = (() => {
     const bp = document.getElementById('ecBtnPrint');
     const be = document.getElementById('ecBtnExcel');
     const bd = document.getElementById('ecBtnPDF');
+    const bg = document.getElementById('ecBtnGest');
+    if (bg) bg.disabled = !valid;
     if (!valid) {
       document.getElementById('ecDocument').innerHTML = name
         ? `<div class="ec-placeholder"><i class="bi bi-exclamation-circle ico"></i><span class="msg">No se encontró ningún cliente con ese nombre</span></div>`
@@ -1774,6 +1845,7 @@ const CXC = (() => {
       _rawByClient  = v.rawByClient  || {};
       _filtered     = [..._allRows];
       _fileName     = v.fileName     || '';
+      _publishedAt  = data.updated_at || null;
       if (!_allRows.length) return false;
       document.getElementById('btnExport').disabled = false;
       document.getElementById('btnPrint').disabled  = false;
@@ -1790,6 +1862,7 @@ const CXC = (() => {
         document.getElementById('footInfo').textContent =
           `${_allRows.length} clientes · Publicado el ${fmt}`;
       }
+      _notifyCartera();
       return true;
     } catch(e) { console.error('loadCxcFromDB:', e); return false; }
   }
@@ -1832,6 +1905,9 @@ const CXC = (() => {
     // Intentar cargar datos publicados
     const loaded = await _loadCxcFromDB();
 
+    // Gestión de Clientes: carga sus datos en segundo plano (alimenta la campana de alertas)
+    if (window.Gestion) Gestion.iniciar();
+
     if (loaded) {
       navigate('report');
       if (isAdmin) {
@@ -1845,8 +1921,10 @@ const CXC = (() => {
 
   return { loadFile, handleDrop, filterTable, clearFilters, exportExcel,
            navigate, toggleGroup, toggleSidebar, ecOnClientChange, ecPrint, ecExportExcel, ecExportPDF, publicar,
-           dashApplyFilters, dashReset, dashExport, ddOpen, ddOpenCell, ddClose };
+           dashApplyFilters, dashReset, dashExport, ddOpen, ddOpenCell, ddClose,
+           getCartera, toast, ecGestiones };
 })();
+window.CXC = CXC;   // un `const` global no es propiedad de window; "Gestión de Clientes" lo necesita
 </script>
 </body>
 </html>
