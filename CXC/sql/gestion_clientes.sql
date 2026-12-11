@@ -33,13 +33,10 @@ begin;
 
 -- ---------------------------------------------------------------------
 -- 0. VERIFICACIÓN DE REQUISITOS
+--    Si no existe public.usuarios (id uuid, nombre text, rol text) esta línea
+--    falla con "relation public.usuarios does not exist" y no se crea nada.
 -- ---------------------------------------------------------------------
-do $$
-begin
-  if to_regclass('public.usuarios') is null then
-    raise exception 'Falta la tabla public.usuarios (id uuid, nombre text, rol text). Cree/ajuste esa tabla o adapte la sección 2 de este script.';
-  end if;
-end $$;
+select 1 from public.usuarios limit 0;
 
 -- ---------------------------------------------------------------------
 -- 1. TABLAS
