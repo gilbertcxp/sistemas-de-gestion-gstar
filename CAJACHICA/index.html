@@ -343,6 +343,31 @@ if (window.Auth) {
   .arq-caja-switch .field{width:100%;min-width:0;}
 }
 
+/* ---- Arreglar secuencia de "No." (modal) ---- */
+.sq-resumen{font-size:13px;color:var(--ink-soft);margin:0 0 12px;line-height:1.5;}
+.sq-diag{margin:0 0 14px;padding:10px 14px;border-radius:var(--r-md);font-size:12.5px;line-height:1.5;background:var(--warn-soft);color:var(--warn);}
+.sq-diag.ok{background:var(--brand-blue-soft);color:var(--brand-blue-dark);}
+.sq-diag ul{margin:4px 0 0;padding-left:18px;}
+.sq-opt{display:block;border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin-bottom:10px;cursor:pointer;background:var(--paper,#fff);}
+.sq-opt.sel{border-color:var(--brand-blue);background:var(--brand-blue-soft);}
+.sq-opt-head{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--ink);}
+.sq-opt-head input[type=radio]{accent-color:var(--brand-blue);width:16px;height:16px;margin:0;}
+.sq-opt-desc{font-size:12px;color:var(--ink-soft);margin:4px 0 0 24px;}
+.sq-opt-input{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0 24px;}
+.sq-opt-input .input{width:140px;}
+.sq-opt-input .sq-hint-btn{background:none;border:none;color:var(--brand-blue);font-size:12px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;}
+.sq-preview{margin-top:12px;border:1px solid var(--line);border-radius:var(--r-md);max-height:210px;overflow:auto;}
+.sq-preview table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.sq-preview th{position:sticky;top:0;background:var(--canvas);text-align:left;padding:7px 10px;font-weight:600;color:var(--ink-soft);border-bottom:1px solid var(--line);}
+.sq-preview td{padding:6px 10px;border-bottom:1px solid var(--line);}
+.sq-preview tr.chg td.sq-new{font-weight:700;color:var(--brand-blue-dark);}
+.sq-preview .sq-arrow{color:var(--ink-faint);text-align:center;width:28px;}
+.sq-msg{margin-top:12px;padding:9px 12px;border-radius:var(--r-md);font-size:12.5px;line-height:1.45;}
+.sq-msg.err{background:var(--danger-soft);color:var(--danger);}
+.sq-msg.warn{background:var(--warn-soft);color:var(--warn);}
+.sq-msg.ok{background:var(--brand-blue-soft);color:var(--brand-blue-dark);}
+@media print{ #modalSecuencia{display:none !important;} }
+
 @media print{
   @page{ size:letter portrait; margin:5mm; }
   html, body{height:auto !important;background:#fff !important;}
@@ -765,6 +790,7 @@ if (window.Auth) {
               <div class="btn-row">
                 <button class="btn btn-primary" onclick="Reposicion.addRow()">+ Agregar desembolso</button>
                 <button class="btn btn-ghost" onclick="Reposicion.addRow(true)">+ Fila nula</button>
+                <button class="btn btn-ghost" onclick="Reposicion.abrirArreglarSecuencia()" title="Corregir la numeración (No.) de los desembolsos">🔢 Arreglar secuencia</button>
               </div>
               <div class="auth-notice print-hide" id="ccAuthNotice"></div>
 
@@ -1260,6 +1286,46 @@ if (window.Auth) {
     <div class="modal-foot">
       <button class="btn btn-ghost" onclick="UI.closeModal('modalReposicion')">Cancelar</button>
       <button class="btn btn-primary" onclick="Reposicion.confirmarReposicion()">✓ Confirmar reposición</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ARREGLAR SECUENCIA DE No. ===================== -->
+<div class="modal-overlay" id="modalSecuencia">
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3>Arreglar secuencia de numeración</h3>
+      <button class="btn btn-ghost btn-icon" onclick="UI.closeModal('modalSecuencia')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="sq-resumen" id="sqResumen"></p>
+      <div class="sq-diag" id="sqDiag"></div>
+
+      <label class="sq-opt" id="sqOptSig">
+        <span class="sq-opt-head"><input type="radio" name="sqModo" value="siguiente" onchange="Reposicion.secuenciaModo('siguiente')"> Cambiar solo el siguiente número</span>
+        <span class="sq-opt-desc" style="display:block;">No toca los desembolsos que ya están en la tabla; define con qué número empieza el próximo que agregues.</span>
+        <span class="sq-opt-input">
+          <input type="number" min="1" step="1" class="input" id="sqSiguiente" oninput="Reposicion.secuenciaModo('siguiente')">
+          <button type="button" class="sq-hint-btn" id="sqSugerido" onclick="Reposicion.secuenciaUsarSugerido()"></button>
+        </span>
+      </label>
+
+      <label class="sq-opt" id="sqOptRen">
+        <span class="sq-opt-head"><input type="radio" name="sqModo" value="renumerar" onchange="Reposicion.secuenciaModo('renumerar')"> Renumerar los desembolsos en curso</span>
+        <span class="sq-opt-desc" style="display:block;">Les asigna números consecutivos, de arriba hacia abajo en la tabla, y deja listo el siguiente.</span>
+        <span class="sq-opt-input">
+          <span class="f-label" style="margin:0;">Empezar en</span>
+          <input type="number" min="1" step="1" class="input" id="sqInicio" oninput="Reposicion.secuenciaModo('renumerar')">
+          <button type="button" class="sq-hint-btn" id="sqSugeridoIni" onclick="Reposicion.secuenciaUsarSugeridoIni()"></button>
+        </span>
+      </label>
+
+      <div id="sqPreview"></div>
+      <div id="sqMsg"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="UI.closeModal('modalSecuencia')">Cancelar</button>
+      <button class="btn btn-primary" id="sqAplicar" onclick="Reposicion.aplicarSecuencia()">✓ Aplicar</button>
     </div>
   </div>
 </div>

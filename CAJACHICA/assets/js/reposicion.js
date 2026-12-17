@@ -29,7 +29,10 @@ const Reposicion = (() => {
   }
   function _ensureNextNo(){
     const maxNo = (state.rows || []).reduce((max, row) => Math.max(max, _parseNo(row.no)), 0);
-    state.nextNo = Math.max(Number(state.nextNo) || 0, _minNextNo(), maxNo + 1);
+    // Si la secuencia fue corregida a mano ("Arreglar secuencia"), ya no se
+    // fuerza el piso de la caja: el administrador decidió el número.
+    const piso = state.secuenciaManual ? 1 : _minNextNo();
+    state.nextNo = Math.max(Number(state.nextNo) || 0, piso, maxNo + 1);
   }
 
   function _defaultState(){
@@ -674,6 +677,201 @@ const Reposicion = (() => {
     setTimeout(() => window.print(), 0);
   }
 
+  /* ---------------- Arreglar secuencia de "No." ---------------- */
+  // El "No." de cada desembolso sale de state.nextNo, que solo sube (nunca baja)
+  // y en Sto. Dgo arranca en 264. Si se tecleó un número mal, se borraron filas
+  // o quedaron repetidos/desordenados, no había forma de corregirlo. Esta
+  // herramienta (con PIN de administrador) permite fijar el siguiente número o
+  // renumerar de forma consecutiva los desembolsos que están en curso.
+  // No toca las reposiciones ya archivadas.
+  let _sqModo = 'siguiente';
+  let _sqSug = { sig: 1, ini: 1 };
+  const _sq = id => document.getElementById(id);
+
+  function _historialNos(){
+    const used = new Set();
+    Storage.getHistorialReposiciones().forEach(it => {
+      (it.desembolsos || it.rows || []).forEach(r => { const n = _parseNo(r.no); if(n > 0) used.add(n); });
+    });
+    return used;
+  }
+  function _maxOf(set){ let m = 0; set.forEach(n => { if(n > m) m = n; }); return m; }
+
+  function _diagnosticoSecuencia(){
+    const rows = state.rows || [];
+    const hist = _historialNos();
+    const histMax = _maxOf(hist);
+    const nums = rows.map(r => _parseNo(r.no));
+    const validos = nums.filter(n => n > 0);
+    const orden = Array.from(new Set(validos)).sort((a,b) => a - b);
+    const minRows = orden.length ? orden[0] : 0;
+    const maxRows = orden.length ? orden[orden.length - 1] : 0;
+    const filas = [];   // problemas en los desembolsos en curso → conviene renumerar
+    const siguiente = []; // problemas solo del contador "siguiente"
+
+    const sinNumero = nums.length - validos.length;
+    if(sinNumero) filas.push(`${sinNumero} desembolso(s) sin un número válido.`);
+    const cnt = new Map();
+    validos.forEach(n => cnt.set(n, (cnt.get(n) || 0) + 1));
+    const repetidos = Array.from(cnt.entries()).filter(e => e[1] > 1).map(e => _padNo(e[0]));
+    if(repetidos.length) filas.push(`Números repetidos: ${repetidos.join(', ')}.`);
+    for(let i = 1; i < validos.length; i++){
+      if(validos[i] < validos[i-1]){ filas.push('Los números no van en orden ascendente de arriba hacia abajo.'); break; }
+    }
+    const saltos = [];
+    for(let i = 1; i < orden.length; i++){
+      const hueco = orden[i] - orden[i-1] - 1;
+      if(hueco > 0) saltos.push(hueco === 1 ? _padNo(orden[i-1] + 1) : `${_padNo(orden[i-1] + 1)}–${_padNo(orden[i] - 1)}`);
+    }
+    if(saltos.length) filas.push(`Faltan números entre los desembolsos en curso: ${saltos.join(', ')}.`);
+    if(histMax > 0 && minRows > histMax + 1){
+      filas.push(`El primer desembolso en curso es el ${_padNo(minRows)} y el último archivado es el ${_padNo(histMax)}.`);
+    }
+    const ultimo = Math.max(maxRows, histMax);
+    if(ultimo > 0 && state.nextNo > ultimo + 1){
+      siguiente.push(`El siguiente número (${_padNo(state.nextNo)}) está por encima del último usado (${_padNo(ultimo)}).`);
+    }
+    return { filas, siguiente, hist, histMax, minRows, maxRows, ultimo };
+  }
+
+  // Calcula (sin modificar nada) qué pasaría con el valor escrito.
+  function _planSecuencia(modo, valorTxt){
+    const rows = state.rows || [];
+    const diag = _diagnosticoSecuencia();
+    const plan = { ok:false, error:'', avisos:[], cambios:[], nextNo:0 };
+    const txt = String(valorTxt == null ? '' : valorTxt).trim();
+    const n = Number(txt);
+    if(!txt || !Number.isInteger(n) || n < 1 || n > 9999999){
+      plan.error = 'Escribe un número entero mayor que 0.';
+      return plan;
+    }
+    if(modo === 'renumerar'){
+      if(rows.length === 0){ plan.error = 'No hay desembolsos en curso para renumerar.'; return plan; }
+      plan.cambios = rows.map((row, idx) => ({
+        idx, de: String(row.no == null ? '' : row.no), a: _padNo(n + idx),
+        ben: row.beneficiario || '', monto: row.monto
+      }));
+      plan.nextNo = n + rows.length;
+      const choque = [];
+      for(let k = n; k < n + rows.length; k++){ if(diag.hist.has(k)) choque.push(_padNo(k)); }
+      if(choque.length){
+        plan.avisos.push(`Estos números ya se usaron en reposiciones archivadas: ${choque.slice(0,6).join(', ')}${choque.length > 6 ? ` y ${choque.length - 6} más` : ''}.`);
+      }
+      if(plan.cambios.every(c => c.de === c.a) && plan.nextNo === state.nextNo){
+        plan.error = 'Los desembolsos ya tienen esa numeración; no hay nada que cambiar.';
+        return plan;
+      }
+    }else{
+      plan.nextNo = n;
+      if(n <= diag.maxRows){
+        plan.error = `Ya hay un desembolso en curso con el No. ${_padNo(diag.maxRows)}. Escribe un número mayor que ese o usa "Renumerar".`;
+        return plan;
+      }
+      if(n === state.nextNo){
+        plan.error = 'El siguiente número ya es ese; no hay nada que cambiar.';
+        return plan;
+      }
+      if(diag.hist.has(n)) plan.avisos.push(`El No. ${_padNo(n)} ya se usó en una reposición archivada.`);
+    }
+    if(!state.secuenciaManual && plan.nextNo - (modo === 'renumerar' ? rows.length : 0) < _minNextNo()){
+      plan.avisos.push(`Es menor que ${_padNo(_minNextNo())}, el primer número definido para esta caja.`);
+    }
+    plan.ok = true;
+    return plan;
+  }
+
+  function abrirArreglarSecuencia(){
+    if(!_dirty || !state) _loadState();
+    UI.requirePin(() => {
+      if(!state) _loadState();
+      const d = _diagnosticoSecuencia();
+      const caja = _activeCajaId() === 'stgo' ? 'Caja Chica Stgo' : 'Caja Chica Sto. Dgo';
+      const rango = d.minRows ? (d.minRows === d.maxRows ? _padNo(d.minRows) : `${_padNo(d.minRows)} al ${_padNo(d.maxRows)}`) : '—';
+      _sq('sqResumen').innerHTML = `<b>${caja}</b> · ${state.rows.length} desembolso(s) en curso (No. ${rango}) · `
+        + `Siguiente No. que se asignará: <b>${_padNo(state.nextNo)}</b> · `
+        + `Último No. archivado en el historial: <b>${d.histMax ? _padNo(d.histMax) : '—'}</b>`;
+      const problemas = d.filas.concat(d.siguiente);
+      const diag = _sq('sqDiag');
+      if(problemas.length){
+        diag.className = 'sq-diag';
+        diag.innerHTML = '<b>Se detectó:</b><ul>' + problemas.map(p => `<li>${Utils.escapeHtml(p)}</li>`).join('') + '</ul>';
+      }else{
+        diag.className = 'sq-diag ok';
+        diag.textContent = 'No se detectaron problemas en la numeración actual. Si necesitas cambiarla, elige una opción.';
+      }
+      _sqSug.sig = d.ultimo > 0 ? d.ultimo + 1 : _minNextNo();
+      _sqSug.ini = d.histMax > 0 ? d.histMax + 1 : (d.minRows > 0 ? d.minRows : _minNextNo());
+      _sq('sqSiguiente').value = _sqSug.sig;
+      _sq('sqInicio').value = _sqSug.ini;
+      _sq('sqSugerido').textContent = `Usar sugerido: ${_padNo(_sqSug.sig)}`;
+      _sq('sqSugeridoIni').textContent = `Usar sugerido: ${_padNo(_sqSug.ini)}`;
+      _sqModo = d.filas.length && state.rows.length ? 'renumerar' : 'siguiente';
+      UI.openModal('modalSecuencia');
+      secuenciaModo(_sqModo);
+    });
+  }
+
+  function secuenciaModo(modo){
+    _sqModo = modo === 'renumerar' ? 'renumerar' : 'siguiente';
+    document.querySelectorAll('input[name="sqModo"]').forEach(r => { r.checked = (r.value === _sqModo); });
+    _sq('sqOptSig').classList.toggle('sel', _sqModo === 'siguiente');
+    _sq('sqOptRen').classList.toggle('sel', _sqModo === 'renumerar');
+    secuenciaActualizar();
+  }
+  function secuenciaUsarSugerido(){ _sq('sqSiguiente').value = _sqSug.sig; secuenciaModo('siguiente'); }
+  function secuenciaUsarSugeridoIni(){ _sq('sqInicio').value = _sqSug.ini; secuenciaModo('renumerar'); }
+
+  function _sqValor(){ return _sq(_sqModo === 'renumerar' ? 'sqInicio' : 'sqSiguiente').value; }
+
+  function secuenciaActualizar(){
+    if(!state) return;
+    const plan = _planSecuencia(_sqModo, _sqValor());
+    const prev = _sq('sqPreview');
+    const msg = _sq('sqMsg');
+    prev.innerHTML = '';
+    if(_sqModo === 'renumerar' && plan.cambios.length){
+      prev.innerHTML = '<div class="sq-preview"><table><thead><tr><th>No. actual</th><th></th><th>No. nuevo</th><th>Beneficiario</th><th style="text-align:right;">Monto</th></tr></thead><tbody>'
+        + plan.cambios.map(c => `<tr class="${c.de !== c.a ? 'chg' : ''}"><td>${Utils.escapeHtml(c.de || '—')}</td><td class="sq-arrow">→</td><td class="sq-new">${c.a}</td><td>${Utils.escapeHtml(c.ben || '—')}</td><td style="text-align:right;">${c.monto === '' || c.monto == null ? '—' : Utils.fmtMoney(c.monto)}</td></tr>`).join('')
+        + '</tbody></table></div>';
+    }
+    let html = '';
+    if(plan.error) html += `<div class="sq-msg err">${Utils.escapeHtml(plan.error)}</div>`;
+    plan.avisos.forEach(a => { html += `<div class="sq-msg warn">${Utils.escapeHtml(a)}</div>`; });
+    if(plan.ok){
+      const nCamb = plan.cambios.filter(c => c.de !== c.a).length;
+      html += `<div class="sq-msg ok">${_sqModo === 'renumerar'
+        ? `Se renumerarán ${nCamb} de ${plan.cambios.length} desembolso(s) y el siguiente No. será <b>${_padNo(plan.nextNo)}</b>.`
+        : `El siguiente No. pasará de <b>${_padNo(state.nextNo)}</b> a <b>${_padNo(plan.nextNo)}</b>. Los desembolsos actuales no cambian.`}</div>`;
+    }
+    msg.innerHTML = html;
+    _sq('sqAplicar').disabled = !plan.ok;
+  }
+
+  function aplicarSecuencia(){
+    if(!state) return;
+    const plan = _planSecuencia(_sqModo, _sqValor());
+    if(!plan.ok){ UI.toast(plan.error || 'No hay cambios que aplicar', 'err'); return; }
+    const antes = state.nextNo;
+    const renumerados = _sqModo === 'renumerar' ? plan.cambios.filter(c => c.de !== c.a) : [];
+    if(_sqModo === 'renumerar') plan.cambios.forEach(c => { if(state.rows[c.idx]) state.rows[c.idx].no = c.a; });
+    state.nextNo = plan.nextNo;
+    state.secuenciaManual = true;
+    state.ajustesSecuencia = (state.ajustesSecuencia || []).concat([{
+      fecha: new Date().toISOString(), usuario: currentUserLabel(), modo: _sqModo,
+      siguienteAntes: antes, siguienteDespues: plan.nextNo,
+      cambios: renumerados.map(c => `${c.de}→${c.a}`)
+    }]).slice(-20);
+    syncHeaderFromDOM();
+    _touchDates();
+    Storage.savePeriodoActual(state);
+    _dirty = false;
+    UI.closeModal('modalSecuencia');
+    renderRows();
+    UI.toast(_sqModo === 'renumerar'
+      ? `${renumerados.length} desembolso(s) renumerado(s). Siguiente No.: ${_padNo(plan.nextNo)}`
+      : `Siguiente No. fijado en ${_padNo(plan.nextNo)}`, 'ok');
+  }
+
   /* ---------------- Descargar desembolsos (Excel) ---------------- */
   // Solo los desembolsos ACTUALMENTE pendientes de reposición (los mismos
   // que se muestran al presionar "Iniciar nueva reposición") — no incluye
@@ -717,7 +915,8 @@ const Reposicion = (() => {
     render, addRow, deleteRow, updateRow, autorizarRow, updateDenom,
     guardar, iniciarNuevaReposicion, togglePending, confirmarReposicion, verDetalle, renderHistoryView, imprimir,
     renderArqueoView, cambiarCajaArqueo, updateArqueoDenom, updateArqueoCheque, updateArqueoNota, guardarArqueo, imprimirArqueo,
-    exportarDesembolsos, confirmarBorrarHistorial
+    exportarDesembolsos, confirmarBorrarHistorial,
+    abrirArreglarSecuencia, secuenciaModo, secuenciaActualizar, secuenciaUsarSugerido, secuenciaUsarSugeridoIni, aplicarSecuencia
   };
 })();
 window.Reposicion = Reposicion;
